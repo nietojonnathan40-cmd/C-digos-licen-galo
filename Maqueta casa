@@ -1,0 +1,78 @@
+#include "BluetoothSerial.h"
+
+BluetoothSerial SerialBT;
+
+// ========== PINES ==========
+#define SENSOR 26
+#define RELE 25
+
+// Relé activo en bajo
+#define RELE_ON LOW
+#define RELE_OFF HIGH
+
+// ========== CONFIGURACIÓN ==========
+int umbral = 100;
+int estadoFoco = 0;
+
+unsigned long ultimoAplauso = 0;
+const unsigned long intervalo = 700;
+
+void controlarFoco(bool encender) {
+  estadoFoco = encender;
+
+  digitalWrite(RELE, estadoFoco ? RELE_ON : RELE_OFF);
+
+  if (estadoFoco) {
+    Serial.println("FOCO ENCENDIDO");
+    SerialBT.println("FOCO ENCENDIDO");
+  } else {
+    Serial.println("FOCO APAGADO");
+    SerialBT.println("FOCO APAGADO");
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(SENSOR, INPUT);
+
+  digitalWrite(RELE, RELE_OFF);
+  pinMode(RELE, OUTPUT);
+
+  controlarFoco(false);
+
+  SerialBT.begin("FOCO DE NIETO");
+
+  Serial.println("SISTEMA FOCO DE NIETO INICIADO");
+  Serial.println("Bluetooth listo");
+}
+
+void loop() {
+
+  // ========== CONTROL BLUETOOTH ==========
+  if (SerialBT.available()) {
+    char comando = SerialBT.read();
+
+    if (comando == '1') {
+      controlarFoco(true);
+    }
+
+    if (comando == '0') {
+      controlarFoco(false);
+    }
+  }
+
+  // ========== SENSOR DE SONIDO ==========
+  int sonido = analogRead(SENSOR);
+
+  if (sonido > umbral &&
+      millis() - ultimoAplauso > intervalo) {
+
+    ultimoAplauso = millis();
+
+    controlarFoco(!estadoFoco);
+
+    Serial.print("Sonido detectado: ");
+    Serial.println(sonido);
+  }
+}
