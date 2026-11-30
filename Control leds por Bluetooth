@@ -1,0 +1,43 @@
+#include "BluetoothSerial.h"
+
+BluetoothSerial SerialBT;
+
+// Pines
+#define LED1 18
+#define LED2 19
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(LED1, OUTPUT);
+  pinMode(LED2, OUTPUT);
+
+  digitalWrite(LED1, LOW);
+  digitalWrite(LED2, LOW);
+
+  SerialBT.begin("MANDO LED");
+
+  Serial.println("Bluetooth conectado");
+}
+
+void loop() {
+
+  if (SerialBT.available()) {
+
+    char comando = SerialBT.read();
+
+    if (comando == '1') {
+      digitalWrite(LED1, HIGH);
+      digitalWrite(LED2, HIGH);
+
+      SerialBT.println("LEDS ENCENDIDOS");
+    }
+
+    else if (comando == '0') {
+      digitalWrite(LED1, LOW);
+      digitalWrite(LED2, LOW);
+
+      SerialBT.println("LEDS APAGADOS");
+    }
+  }
+}
