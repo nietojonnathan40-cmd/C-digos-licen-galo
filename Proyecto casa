@@ -1,0 +1,226 @@
+#include "BluetoothSerial.h"
+#include <ESP32Servo.h>
+
+BluetoothSerial SerialBT;
+Servo servo;
+
+// ========== PINES ==========
+#define TRIG_PIN 23
+#define ECHO_PIN 22
+#define SERVO_PIN 18
+
+#define LED_ROJO 19
+#define LED_VERDE 21
+
+#define RELE 26
+#define SENSOR_SONIDO 25
+
+// ========== CONFIGURACIÓN ==========
+#define RELE_ENCENDIDO LOW
+#define RELE_APAGADO HIGH
+
+#define SERVO_CERRADO 0
+#define SERVO_ABIERTO 90
+
+#define DISTANCIA_ABRIR 20
+#define DISTANCIA_CERRAR 21
+
+bool abierto = false;
+bool modoManual = false;
+bool estadoRele = false;
+
+unsigned long tiempoSinObjeto = 0;
+unsigned long tiempoMedicion = 0;
+unsigned long ultimoAplauso = 0;
+
+const unsigned long ESPERA_CIERRE = 2500;
+const unsigned long ANTIRREBOTE = 500;
+
+int sonidoAnterior = HIGH;
+
+// ========== CONTROL DEL RELE ==========
+void controlarRele(bool encender) {
+
+  estadoRele = encender;
+
+  digitalWrite(RELE,
+    estadoRele ? RELE_ENCENDIDO : RELE_APAGADO);
+
+  Serial.println(estadoRele ?
+    "FOCO ENCENDIDO" : "FOCO APAGADO");
+
+  SerialBT.println(estadoRele ?
+    "FOCO ENCENDIDO" : "FOCO APAGADO");
+}
+
+// ========== MEDIR DISTANCIA ==========
+float medirDistancia() {
+
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  long duracion = pulseIn(ECHO_PIN, HIGH, 30000);
+
+  if (duracion == 0) {
+    return 999;
+  }
+
+  return duracion * 0.0343 / 2;
+}
+
+// ========== ABRIR ==========
+void abrir() {
+
+  servo.write(SERVO_ABIERTO);
+
+  digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_VERDE, HIGH);
+
+  abierto = true;
+  tiempoSinObjeto = 0;
+
+  Serial.println("PUERTA ABIERTA");
+  SerialBT.println("PUERTA ABIERTA");
+}
+
+// ========== CERRAR ==========
+void cerrar() {
+
+  servo.write(SERVO_CERRADO);
+
+  digitalWrite(LED_ROJO, HIGH);
+  digitalWrite(LED_VERDE, LOW);
+
+  abierto = false;
+  tiempoSinObjeto = 0;
+
+  Serial.println("PUERTA CERRADA");
+  SerialBT.println("PUERTA CERRADA");
+}
+
+// ========== SETUP ==========
+void setup() {
+
+  Serial.begin(115200);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  pinMode(LED_ROJO, OUTPUT);
+  pinMode(LED_VERDE, OUTPUT);
+
+  pinMode(RELE, OUTPUT);
+  digitalWrite(RELE, RELE_APAGADO);
+
+  pinMode(SENSOR_SONIDO, INPUT);
+
+  servo.setPeriodHertz(50);
+  servo.attach(SERVO_PIN, 500, 2400);
+
+  SerialBT.begin("NIETO");
+
+  sonidoAnterior = digitalRead(SENSOR_SONIDO);
+
+  cerrar();
+
+  Serial.println("======================");
+  Serial.println(" CASA DE NIETO");
+  Serial.println("======================");
+  Serial.println("Bluetooth: NIETO");
+  Serial.println("C = ABRIR");
+  Serial.println("L = CERRAR Y AUTOMATICO");
+  Serial.println("1 = ENCENDER FOCO");
+  Serial.println("0 = APAGAR FOCO");
+}
+
+// ========== LOOP ==========
+void loop() {
+
+  // ----- BLUETOOTH -----
+  if (SerialBT.available()) {
+
+    char comando = SerialBT.read();
+
+    if (comando == 'C' || comando == 'c') {
+
+      modoManual = true;
+      abrir();
+
+    }
+
+    else if (comando == 'L' || comando == 'l') {
+
+      cerrar();
+      modoManual = false;
+
+      Serial.println("MODO AUTOMATICO ACTIVADO");
+      SerialBT.println("MODO AUTOMATICO ACTIVADO");
+
+    }
+
+    else if (comando == '1') {
+
+      controlarRele(true);
+
+    }
+
+    else if (comando == '0') {
+
+      controlarRele(false);
+
+    }
+  }
+
+  // ----- SENSOR DE SONIDO -----
+  int sonidoActual = digitalRead(SENSOR_SONIDO);
+
+  if (sonidoAnterior == HIGH &&
+      sonidoActual == LOW &&
+      millis() - ultimoAplauso >= ANTIRREBOTE) {
+
+    ultimoAplauso = millis();
+
+    controlarRele(!estadoRele);
+
+    Serial.println("APLAUSO DETECTADO");
+  }
+
+  sonidoAnterior = sonidoActual;
+
+  // ----- SENSOR ULTRASONICO -----
+  if (!modoManual &&
+      millis() - tiempoMedicion >= 200) {
+
+    tiempoMedicion = millis();
+
+    float distancia = medirDistancia();
+
+    Serial.print("Distancia: ");
+    Serial.print(distancia);
+    Serial.println(" cm");
+
+    if (distancia <= DISTANCIA_ABRIR) {
+
+      tiempoSinObjeto = 0;
+
+      if (!abierto) {
+        abrir();
+      }
+    }
+
+    else if (distancia > DISTANCIA_CERRAR && abierto) {
+
+      if (tiempoSinObjeto == 0) {
+        tiempoSinObjeto = millis();
+      }
+
+      if (millis() - tiempoSinObjeto >= ESPERA_CIERRE) {
+        cerrar();
+      }
+    }
+  }
+}
