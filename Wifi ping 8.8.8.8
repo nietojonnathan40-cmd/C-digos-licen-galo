@@ -1,0 +1,41 @@
+#include <WiFi.h>
+#include <ESP32Ping.h>
+
+// DATOS WIFI
+const char* ssid = "TU_WIFI";
+const char* password = "TU_CONTRASEÑA";
+
+IPAddress ip(8, 8, 8, 8);
+
+void setup() {
+  Serial.begin(115200);
+
+  Serial.println("Conectando al WiFi...");
+  WiFi.begin(ssid, password);
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi conectado");
+  Serial.print("IP del ESP32: ");
+  Serial.println(WiFi.localIP());
+}
+
+void loop() {
+  Serial.println("\nEnviando PING a 8.8.8.8...");
+
+  bool resultado = Ping.ping(ip, 4);
+
+  if (resultado) {
+    Serial.println("PING EXITOSO");
+    Serial.print("Tiempo promedio: ");
+    Serial.print(Ping.averageTime());
+    Serial.println(" ms");
+  } else {
+    Serial.println("ERROR: No hay respuesta del servidor");
+  }
+
+  delay(3000);
+}
