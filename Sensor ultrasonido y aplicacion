@@ -1,0 +1,146 @@
+#include "BluetoothSerial.h"
+#include <ESP32Servo.h>
+
+BluetoothSerial SerialBT;
+Servo servo;
+
+// ========== PINES ==========
+#define TRIG_PIN 23
+#define ECHO_PIN 22
+#define SERVO_PIN 18
+
+#define LED_ROJO 19
+#define LED_VERDE 21
+
+// ========== CONFIGURACIÓN ==========
+#define DISTANCIA_ABRIR 20
+#define DISTANCIA_CERRAR 21
+
+#define SERVO_CERRADO 0
+#define SERVO_ABIERTO 90
+
+bool abierto = false;
+bool modoManual = false;
+
+unsigned long tiempoAnterior = 0;
+
+// ========== MEDIR DISTANCIA ==========
+float medirDistancia() {
+
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  long duracion = pulseIn(ECHO_PIN, HIGH, 30000);
+
+  if (duracion == 0) {
+    return 999;
+  }
+
+  return duracion * 0.0343 / 2;
+}
+
+// ========== ABRIR ==========
+void abrir() {
+
+  servo.write(SERVO_ABIERTO);
+
+  digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_VERDE, HIGH);
+
+  abierto = true;
+
+  Serial.println("ABIERTO");
+  SerialBT.println("ABIERTO");
+}
+
+// ========== CERRAR ==========
+void cerrar() {
+
+  servo.write(SERVO_CERRADO);
+
+  digitalWrite(LED_ROJO, HIGH);
+  digitalWrite(LED_VERDE, LOW);
+
+  abierto = false;
+
+  Serial.println("CERRADO");
+  SerialBT.println("CERRADO");
+}
+
+// ========== CONFIGURACIÓN INICIAL ==========
+void setup() {
+
+  Serial.begin(115200);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  pinMode(LED_ROJO, OUTPUT);
+  pinMode(LED_VERDE, OUTPUT);
+
+  servo.setPeriodHertz(50);
+  servo.attach(SERVO_PIN, 500, 2400);
+
+  SerialBT.begin("NIETO");
+
+  cerrar();
+
+  Serial.println("SISTEMA NIETO INICIADO");
+  Serial.println("L = ABRIR");
+  Serial.println("C = CERRAR");
+}
+
+// ========== PROGRAMA PRINCIPAL ==========
+void loop() {
+
+  // CONTROL BLUETOOTH
+  if (SerialBT.available()) {
+
+    char comando = SerialBT.read();
+
+    if (comando == 'L' || comando == 'l') {
+
+      modoManual = true;
+      abrir();
+
+    }
+
+    else if (comando == 'C' || comando == 'c') {
+
+      modoManual = true;
+      cerrar();
+
+    }
+
+  }
+
+  // SENSOR ULTRASÓNICO EN MODO AUTOMÁTICO
+  if (!modoManual && millis() - tiempoAnterior >= 200) {
+
+    tiempoAnterior = millis();
+
+    float distancia = medirDistancia();
+
+    Serial.print("Distancia: ");
+    Serial.print(distancia);
+    Serial.println(" cm");
+
+    if (distancia <= DISTANCIA_ABRIR && !abierto) {
+
+      abrir();
+
+    }
+
+    else if (distancia > DISTANCIA_CERRAR && abierto) {
+
+      cerrar();
+
+    }
+
+  }
+
+}
